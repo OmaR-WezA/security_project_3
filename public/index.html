@@ -1,29 +1,71 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Secure Messaging</title>
-  <link rel="stylesheet" href="styles.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Secure Messaging System</title>
+  <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="page-enter auth-center">
-    <div class="container">
-      <h1>Secure Messaging</h1>
-      <p>Send and receive messages securely</p>
+  <div class="grid-bg"></div>
 
-      <div style="margin-top:20px; display:flex; flex-direction:column; gap:12px;">
-        <a href="login.html">
-          <button type="button">Login</button>
-        </a>
-
-        <a href="register.html">
-          <button type="button">Register</button>
-        </a>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">S</div>
+      <div>
+        <h1>Secure Messaging System</h1>
+        <p>Cyber Security Project Presentation</p>
       </div>
     </div>
-  </div>
 
-  <script src="page-animation.js"></script>
+    <nav class="nav">
+      <a href="index.html" class="active">Home</a>
+      <a href="project.html">Project</a>
+      <a href="team.html">Team</a>
+      <a href="login.html">Login</a>
+      <a href="compose.html">Compose</a>
+      <a href="inbox.html">Inbox</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <p class="eyebrow">Welcome</p>
+      <h2>Welcome to Secure Messaging System</h2>
+      <p>
+        A simple secure messaging project that allows users to register, log in,
+        send messages to other users, and receive them privately.
+      </p>
+
+      <div class="hero-actions">
+        <a class="primary-btn" href="login.html">Start Now</a>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h3>How to Use the Project</h3>
+      <div class="steps-grid">
+        <div class="step-card">
+          <h4>1. Register</h4>
+          <p>Create a new account with a username and password.</p>
+        </div>
+
+        <div class="step-card">
+          <h4>2. Login</h4>
+          <p>Log in using your registered account.</p>
+        </div>
+
+        <div class="step-card">
+          <h4>3. Send Message</h4>
+          <p>Open Compose and send a message to any existing username.</p>
+        </div>
+
+        <div class="step-card">
+          <h4>4. Open Inbox</h4>
+          <p>The receiver opens Inbox to read the message.</p>
+        </div>
+      </div>
+    </section>
+  </main>
 </body>
 </html>
