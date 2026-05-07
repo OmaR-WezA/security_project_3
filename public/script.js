@@ -1,235 +1,250 @@
-console.log("Frontend loaded");
+// API Config
+const API_URL = '/api';
 
-// LOGIN
-const loginForm = document.getElementById("loginForm");
+// State
+let currentUser = null;
+let currentToken = localStorage.getItem('token');
+let currentView = 'login'; // 'login' or 'register'
+let selectedUser = null;
+let messages = [];
 
-if (loginForm) {
-  loginForm.addEventListener("submit", async (e) => {
-    e.preventDefault();
+// DOM Elements
+const authView = document.getElementById('auth-view');
+const chatView = document.getElementById('chat-view');
+const authForm = document.getElementById('auth-form');
+const authTitle = document.getElementById('auth-title');
+const toggleViewBtn = document.getElementById('toggle-view');
+const authSubmit = document.getElementById('auth-submit');
+const authError = document.getElementById('auth-error');
+const currentUsernameSpan = document.getElementById('current-username');
+const usersContainer = document.getElementById('users-container');
+const messagesContainer = document.getElementById('messages-container');
+const msgForm = document.getElementById('msg-form');
+const msgInput = document.getElementById('msg-input');
+const chatWithName = document.getElementById('chat-with-name');
+const activeChat = document.getElementById('active-chat');
+const noChat = document.getElementById('no-chat');
+const logoutBtn = document.getElementById('logout-btn');
 
-    const username = document.getElementById("username").value.trim();
-    const password = document.getElementById("password").value.trim();
-    const msg = document.getElementById("loginMessage");
-
-    if (!username || !password) {
-      msg.textContent = "Please fill all fields";
-      msg.style.color = "red";
-      return;
+// Initialize
+function init() {
+    if (currentToken) {
+        const storedUser = localStorage.getItem('user');
+        if (storedUser) {
+            currentUser = JSON.parse(storedUser);
+            showChatView();
+        } else {
+            showAuthView();
+        }
+    } else {
+        showAuthView();
     }
+    lucide.createIcons();
+}
+
+// UI Triggers
+toggleViewBtn.addEventListener('click', () => {
+    currentView = currentView === 'login' ? 'register' : 'login';
+    authTitle.innerText = currentView === 'login' ? 'Secure Login' : 'Create Account';
+    authSubmit.innerText = currentView === 'login' ? 'Sign In' : 'Register';
+    toggleViewBtn.innerText = currentView === 'login' ? "Don't have an account? Register" : 'Already have an account? Login';
+});
+
+authForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const username = document.getElementById('username').value;
+    const password = document.getElementById('password').value;
+    authError.innerText = '';
+    authSubmit.disabled = true;
+    authSubmit.innerText = 'Processing...';
 
     try {
-      const response = await fetch("/api/login", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({ username, password })
-      });
-
-      const data = await response.json();
-
-      msg.textContent = data.message;
-      msg.style.color = data.success ? "lightgreen" : "red";
-
-      if (data.success) {
-        localStorage.setItem("loggedInUser", username);
-        setTimeout(() => {
-          window.location.href = "/dashboard.html";
-        }, 700);
-      }
-    } catch (error) {
-      msg.textContent = "Login failed";
-      msg.style.color = "red";
+        if (currentView === 'register') {
+            await handleRegister(username, password);
+        } else {
+            await handleLogin(username, password);
+        }
+    } catch (err) {
+        authError.innerText = err.message || 'Action failed';
+    } finally {
+        authSubmit.disabled = false;
+        authSubmit.innerText = currentView === 'login' ? 'Sign In' : 'Register';
     }
-  });
-}
+});
 
-// REGISTER
-const registerForm = document.getElementById("registerForm");
+logoutBtn.addEventListener('click', () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    currentToken = null;
+    currentUser = null;
+    showAuthView();
+});
 
-if (registerForm) {
-  registerForm.addEventListener("submit", async (e) => {
+msgForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-
-    const username = document.getElementById("regUsername").value.trim();
-    const password = document.getElementById("regPassword").value.trim();
-    const msg = document.getElementById("registerMessage");
-
-    if (!username || !password) {
-      msg.textContent = "Please fill all fields";
-      msg.style.color = "red";
-      return;
-    }
+    const text = msgInput.value.trim();
+    if (!text || !selectedUser) return;
 
     try {
-      const response = await fetch("/api/register", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({ username, password })
-      });
-
-      const data = await response.json();
-
-      msg.textContent = data.message;
-      msg.style.color = data.success ? "lightgreen" : "red";
-
-      if (data.success) {
-        registerForm.reset();
-      }
-    } catch (error) {
-      msg.textContent = "Something went wrong";
-      msg.style.color = "red";
+        const ciphertext = encryptMessage(text, selectedUser.public_key);
+        await apiPost('/messages', { receiverId: selectedUser.id, ciphertext });
+        msgInput.value = '';
+        fetchMessages();
+    } catch (err) {
+        alert('Failed to send message');
     }
-  });
+});
+
+// Logic Functions
+async function handleRegister(username, password) {
+    const keyPair = await generateKeyPair();
+    await apiPost('/register', { username, password, publicKey: keyPair.publicKey }, false);
+    localStorage.setItem(`priv_${username}`, keyPair.privateKey);
+    alert('Registration successful! Please login.');
+    currentView = 'register'; // Set to register so toggleViewBtn.click() switches it to login
+    toggleViewBtn.click();
 }
 
-// DASHBOARD
-const dashboardUsername = document.getElementById("dashboardUsername");
-const userInfoName = document.getElementById("userInfoName");
-const logoutBtn = document.getElementById("logoutBtn");
-
-if (dashboardUsername && userInfoName) {
-  const loggedInUser = localStorage.getItem("loggedInUser");
-
-  if (!loggedInUser) {
-    window.location.href = "/login.html";
-  } else {
-    dashboardUsername.textContent = loggedInUser;
-    userInfoName.textContent = loggedInUser;
-  }
+async function handleLogin(username, password) {
+    const res = await apiPost('/login', { username, password }, false);
+    currentToken = res.token;
+    currentUser = res.user;
+    localStorage.setItem('token', currentToken);
+    localStorage.setItem('user', JSON.stringify(currentUser));
+    showChatView();
 }
 
-if (logoutBtn) {
-  logoutBtn.addEventListener("click", (e) => {
-    e.preventDefault();
-    localStorage.removeItem("loggedInUser");
-    window.location.href = "/login.html";
-  });
+function showAuthView() {
+    authView.style.display = 'block';
+    chatView.style.display = 'none';
 }
 
-// SEND MESSAGE
-const sendForm = document.getElementById("sendForm");
+async function showChatView() {
+    authView.style.display = 'none';
+    chatView.style.display = 'flex';
+    currentUsernameSpan.innerText = currentUser.username;
+    await fetchUsers();
+}
 
-if (sendForm) {
-  sendForm.addEventListener("submit", async (e) => {
-    e.preventDefault();
-
-    const to = document.getElementById("toUser").value.trim();
-    const msgText = document.getElementById("messageText").value.trim();
-    const from = localStorage.getItem("loggedInUser");
-    const msg = document.getElementById("sendMsg");
-
-    if (!from) {
-      msg.textContent = "Please login first";
-      msg.style.color = "red";
-      return;
-    }
-
-    if (!to || !msgText) {
-      msg.textContent = "Please fill all fields";
-      msg.style.color = "red";
-      return;
-    }
-
+async function fetchUsers() {
     try {
-      const res = await fetch("/api/send", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({ from, to, message: msgText })
-      });
-
-      const data = await res.json();
-      msg.textContent = data.message;
-      msg.style.color = data.success ? "lightgreen" : "red";
-
-      if (data.success) {
-        sendForm.reset();
-      }
-    } catch (error) {
-      msg.textContent = "Failed to send message";
-      msg.style.color = "red";
+        const users = await apiGet('/users');
+        usersContainer.innerHTML = '';
+        users.forEach(u => {
+            const div = document.createElement('div');
+            div.className = `contact-item ${selectedUser?.id === u.id ? 'active' : ''}`;
+            div.innerHTML = `
+                <div class="avatar">${u.username[0].toUpperCase()}</div>
+                <span>${u.username}</span>
+            `;
+            div.onclick = () => selectUser(u);
+            usersContainer.appendChild(div);
+        });
+    } catch (err) {
+        console.error('Fetch users failed', err);
     }
-  });
 }
 
-// LOAD INBOX
-async function loadInbox() {
-  const messagesDiv = document.getElementById("messages");
-  if (!messagesDiv) return;
+function selectUser(user) {
+    selectedUser = user;
+    chatWithName.innerText = user.username;
+    noChat.style.display = 'none';
+    activeChat.style.display = 'flex';
+    fetchUsers(); // Refresh list to show active
+    fetchMessages();
+}
 
-  const username = localStorage.getItem("loggedInUser");
-  if (!username) {
-    window.location.href = "/login.html";
-    return;
-  }
+async function fetchMessages() {
+    if (!selectedUser) return;
+    try {
+        const rawMessages = await apiGet(`/messages/${selectedUser.id}`);
+        const privateKey = localStorage.getItem(`priv_${currentUser.username}`);
 
-  try {
-    const res = await fetch(`/api/inbox/${username}`);
-    const data = await res.json();
+        messagesContainer.innerHTML = '';
+        rawMessages.forEach(msg => {
+            const isSent = msg.sender_id === currentUser.id;
+            const text = isSent ? '[Sent Encrypted]' : decryptMessage(msg.ciphertext, privateKey);
 
-    if (!data.length) {
-      messagesDiv.innerHTML = `<div class="message-card"><p>No messages yet.</p></div>`;
-      updateInboxBadge(0);
-      return;
+            const div = document.createElement('div');
+            div.className = `message-bubble ${isSent ? 'sent' : 'received'}`;
+            div.innerHTML = `
+                ${text}
+                <span class="msg-time">${new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+            `;
+            messagesContainer.appendChild(div);
+        });
+        messagesContainer.scrollTop = messagesContainer.scrollHeight;
+    } catch (err) {
+        console.error('Fetch messages failed', err);
     }
-
-    messagesDiv.innerHTML = data
-      .map(
-        (msg) => `
-        <div class="message-card">
-          <strong>From: ${msg.sender}</strong>
-          <p>${msg.ciphertext}</p>
-        </div>
-      `
-      )
-      .join("");
-
-    updateInboxBadge(data.length);
-  } catch (error) {
-    messagesDiv.innerHTML = `<div class="message-card"><p>Failed to load inbox.</p></div>`;
-  }
 }
 
-// BADGE
-function updateInboxBadge(count) {
-  const badge = document.getElementById("inboxBadge");
-  if (!badge) return;
+// Polling for messages
+setInterval(() => {
+    if (selectedUser && currentView === 'chat') {
+        fetchMessages();
+    }
+}, 3000);
 
-  if (count > 0) {
-    badge.style.display = "inline-flex";
-    badge.textContent = count > 9 ? "9+" : count;
-  } else {
-    badge.style.display = "none";
-    badge.textContent = "";
-  }
+// API Helpers
+async function apiPost(path, data, auth = true) {
+    const headers = { 'Content-Type': 'application/json' };
+    if (auth) headers['Authorization'] = `Bearer ${currentToken}`;
+
+    const res = await fetch(API_URL + path, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(data)
+    });
+    const result = await res.json();
+    if (!res.ok) throw new Error(result.error || 'Server error');
+    return result;
 }
 
-// refresh badge on pages that have it
-async function refreshInboxBadgeOnly() {
-  const badge = document.getElementById("inboxBadge");
-  if (!badge) return;
-
-  const username = localStorage.getItem("loggedInUser");
-  if (!username) {
-    updateInboxBadge(0);
-    return;
-  }
-
-  try {
-    const res = await fetch(`/api/inbox/${username}`);
-    const data = await res.json();
-    updateInboxBadge(Array.isArray(data) ? data.length : 0);
-  } catch (error) {
-    updateInboxBadge(0);
-  }
+async function apiGet(path) {
+    const res = await fetch(API_URL + path, {
+        headers: { 'Authorization': `Bearer ${currentToken}` }
+    });
+    const result = await res.json();
+    if (!res.ok) throw new Error(result.error || 'Server error');
+    return result;
 }
 
-if (document.getElementById("messages")) {
-  loadInbox();
-} else {
-  refreshInboxBadgeOnly();
+// Crypto Utils
+async function generateKeyPair() {
+    return new Promise((resolve, reject) => {
+        forge.pki.rsa.generateKeyPair({ bits: 1024, workers: -1 }, (err, keypair) => {
+            if (err) return reject(err);
+            resolve({
+                publicKey: forge.pki.publicKeyToPem(keypair.publicKey),
+                privateKey: forge.pki.privateKeyToPem(keypair.privateKey)
+            });
+        });
+    });
 }
+
+function encryptMessage(message, publicKeyPem) {
+    const publicKey = forge.pki.publicKeyFromPem(publicKeyPem);
+    const encrypted = publicKey.encrypt(message, 'RSA-OAEP', {
+        md: forge.md.sha256.create(),
+        mgf1: { md: forge.md.sha256.create() }
+    });
+    return forge.util.encode64(encrypted);
+}
+
+function decryptMessage(ciphertextBase64, privateKeyPem) {
+    try {
+        const privateKey = forge.pki.privateKeyFromPem(privateKeyPem);
+        const ciphertext = forge.util.decode64(ciphertextBase64);
+        const decrypted = privateKey.decrypt(ciphertext, 'RSA-OAEP', {
+            md: forge.md.sha256.create(),
+            mgf1: { md: forge.md.sha256.create() }
+        });
+        return decrypted;
+    } catch (err) {
+        return '[Decryption Error]';
+    }
+}
+
+// Init
+init();
